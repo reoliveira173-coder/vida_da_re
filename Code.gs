@@ -47,6 +47,7 @@ function run_(ss, r) {
         sh.setFrozenRows(1);
       }
     });
+    ensureGuia_(ss);
     return { ok: true };
   }
   if (r.action === 'load') {
@@ -94,4 +95,30 @@ function cell_(v) {
     return Utilities.formatDate(v, Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm:ss");
   }
   return v;
+}
+
+function ensureGuia_(ss) {
+  if (ss.getSheetByName('Guia')) return;
+  var sh = ss.insertSheet('Guia', 0);
+  var rows = [
+    ['GUIA PARA IAs E PESSOAS', ''],
+    ['O que é', 'Base de dados do app Vida da Re (tarefas, datas, autodesenvolvimento, livros e finanças). O app grava aqui; IAs podem ler e, se a Renata pedir, escrever.'],
+    ['Regra 1', 'Nunca apague linhas. Para tirar algo de vista, mude a coluna status para arquivado (em Tarefas: arquivada).'],
+    ['Regra 2', 'Não altere a linha 1 (cabeçalhos) nem a ordem das colunas de nenhuma aba, senão o app para de ler.'],
+    ['Regra 3', 'Ao criar ou alterar algo, acrescente uma linha na aba Historico (quando, aba, id, acao, resumo).'],
+    ['Datas', 'Formato AAAA-MM-DD. Meses no formato AAAA-MM. Ids únicos, por exemplo t-20261215103000abc.'],
+    ['Tarefas', 'id, titulo, status (aberta|feita|arquivada), prazo, prioridade (alta|media|baixa), area, notas, criada_em, atualizada_em, concluida_em'],
+    ['Datas (aba)', 'id, data, titulo, tipo (importante|momento|aniversario|conquista), nota, status (ativo|arquivado), criada_em, atualizada_em'],
+    ['Autodesenvolvimento', 'id, data, tipo (aprendizado|meta|habito|reflexao|conviccao|padrao), titulo, texto, tags, status, criada_em, atualizada_em, fixado (sim = destaque "Não posso esquecer")'],
+    ['Livros', 'id, titulo, autor, status (quero ler|lendo|lido|abandonado), nota (1 a 5), inicio, fim, reflexao, aprendizados, criada_em, atualizada_em'],
+    ['Financeiro', 'Categorias: id, tipo (renda|extra|fixo|variavel|pontual|saldo_inicial), descricao, valor (planejado padrão), mes_inicio, mes_fim (vazio = continua), status, criada_em, atualizada_em, observacao'],
+    ['Lancamentos', 'Valores por categoria e mês: id, fin_id, mes, planejado (substitui o padrão), real, pago (sim), observacao, atualizada_em'],
+    ['Cálculo financeiro', 'Valor do mês = real; se vazio, planejado do mês; se vazio, valor padrão. Sobra do mês = (renda + extra) - fixo - variavel - pontual. Acumulado = saldo_inicial + soma das sobras desde o primeiro mês.']
+  ];
+  sh.getRange(1, 1, rows.length, 2).setValues(rows);
+  sh.getRange(1, 1, 1, 2).setFontWeight('bold');
+  sh.getRange(2, 1, rows.length - 1, 1).setFontWeight('bold');
+  sh.setColumnWidth(1, 170);
+  sh.setColumnWidth(2, 720);
+  sh.getRange(1, 1, rows.length, 2).setWrap(true).setVerticalAlignment('top');
 }
