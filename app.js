@@ -70,7 +70,7 @@ function vSetup() {
 function mountSetup() {
   $('#copy-code').onclick = async () => {
     try {
-      const code = (await (await fetch('backend/Code.gs')).text()).replace('__SECRET__', secret());
+      const code = (await (await fetch('Code.gs')).text()).replace('__SECRET__', secret());
       try { await navigator.clipboard.writeText(code); $('#copy-st').textContent = 'Copiado! Cole no editor do Apps Script.'; } catch {
         openSheet(`<div class="sheet-h"><h2>Código do script</h2><button class="x" data-close>✕</button></div><textarea readonly rows="14" id="code-ta">${esc(code)}</textarea><div class="sheet-f"><button class="btn pri" data-close>Fechar</button></div>`, { onMount: (r) => r.querySelector('#code-ta').select() });
       }

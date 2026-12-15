@@ -1,7 +1,7 @@
 // Service worker: guarda o app no aparelho para abrir rápido e funcionar offline.
 // Os dados vêm da planilha (outro domínio) e nunca passam pelo cache.
-const VERSION = 'vdr-v1';
-const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/api.js', 'js/config.js', 'js/finance.js', 'js/store.js', 'js/ui.js', 'js/util.js', 'js/views.js', 'backend/Code.gs', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const VERSION = 'vdr-v2';
+const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'api.js', 'config.js', 'finance.js', 'store.js', 'ui.js', 'util.js', 'views.js', 'Code.gs', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
