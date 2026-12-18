@@ -1,9 +1,9 @@
 import { S } from './store.js';
-import { GROUPS, MESF, MES, TIPOS_DATA, TIPOS_AUTO, STATUS_LIVRO, PH, SEED_FIXOS } from './config.js';
+import { GROUPS, MESF, MES, TIPOS_DATA, TIPOS_AUTO, STATUS_LIVRO, PH, SEED_FIXOS, TIPOS_META, STATUS_META } from './config.js';
 import { esc, todayStr, addDays, diffDays, parseD, fmtDate, fmtMes, rel, money, moneyPlain, compact, curMonth, isoDate } from './util.js';
 import { totalsFor, finSeries, topCats, eff, addMonth } from './finance.js';
 
-export const V = { fm: curMonth(), ftab: 'mes', tfilter: 'abertas', afilter: 'todas', lfilter: 'todos', dshow: 'prox', hist: '' };
+export const V = { gfilter: 'ativa', fm: curMonth(), ftab: 'mes', tfilter: 'abertas', afilter: 'todas', lfilter: 'todos', dshow: 'prox', hist: '' };
 
 const empty = (emoji, title, text, btn) => `<div class="empty"><div class="em">${emoji}</div><h3>${esc(title)}</h3><p>${esc(text)}</p>${btn || ''}</div>`;
 const star = (n) => (n ? '★'.repeat(n) + '☆'.repeat(5 - n) : '');
@@ -22,6 +22,60 @@ export function phraseOf(dateStr) {
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+}
+
+
+// ---------- Metas: passos e progresso ----------
+export function parseSteps(txt) {
+  return String(txt || '').split('\n').map((l) => /^- \[( |x)\] (.*)$/.exec(l.trim())).filter(Boolean).map((m) => ({ c: m[1] === 'x', x: m[2] }));
+}
+export const stepsToText = (st) => st.map((s) => `- [${s.c ? 'x' : ' '}] ${s.x}`).join('\n');
+export function goalProg(g) {
+  const st = parseSteps(g.passos);
+  if (st.length) { const d = st.filter((x) => x.c).length; return { pct: Math.round((d / st.length) * 100), d, n: st.length, steps: true }; }
+  const m = Math.max(0, Math.min(100, Number(g.progresso) || 0));
+  return { pct: g.status === 'concluida' ? 100 : m, d: 0, n: 0, steps: false };
+}
+const bar = (pct) => `<div class="prog"><i style="width:${pct}%"></i></div>`;
+
+export function goalCard(g) {
+  const p = goalProg(g);
+  const late = g.prazo && g.prazo < todayStr() && g.status === 'ativa';
+  return `<article class="goal" data-act="goal" data-id="${esc(g.id)}"><div class="goal-h"><span class="tag">${esc(TIPOS_META[g.tipo] || g.tipo)}</span>${g.periodo ? `<span class="muted sm">${esc(g.periodo)}</span>` : ''}${g.status === 'pausada' ? '<span class="tag soft">Pausada</span>' : ''}</div>
+    <h3>${esc(g.titulo)}</h3>${bar(p.pct)}<div class="goal-f"><span>${p.pct}%${p.steps ? ` · ${p.d} de ${p.n} passos` : ''}</span>${g.prazo ? `<span class="${late ? 'late' : ''}">${esc(fmtDate(g.prazo))}</span>` : ''}</div></article>`;
+}
+
+export function vMetas() {
+  const all = ativos('metas');
+  const f = V.gfilter;
+  const list = all.filter((g) => g.status === f);
+  const cnt = (st) => all.filter((g) => g.status === st).length;
+  const groups = {};
+  list.forEach((g) => { (groups[g.periodo || 'Sem período'] = groups[g.periodo || 'Sem período'] || []).push(g); });
+  const keys = Object.keys(groups).sort((a, b) => (a === 'Sem período') - (b === 'Sem período') || a.localeCompare(b));
+  return `<div class="page"><div class="page-h"><h1>Metas e projetos</h1><button class="btn pri sm" data-act="add" data-kind="metas">+ Nova</button></div>
+    <div class="seg">${Object.entries(STATUS_META).map(([k, v]) => `<button class="${f === k ? 'on' : ''}" data-set="gfilter" data-v="${k}">${esc(v)} <b>${cnt(k)}</b></button>`).join('')}</div>
+    ${keys.length ? keys.map((k) => `<h3 class="grp">${esc(k)}</h3><div class="goals">${groups[k].map(goalCard).join('')}</div>`).join('') : empty('◎', f === 'ativa' ? 'Nenhuma meta em andamento' : 'Nada por aqui', 'Defina o que você quer alcançar, quebre em passos pequenos e acompanhe o progresso.', f === 'ativa' ? '<button class="btn pri" data-act="add" data-kind="metas">Criar uma meta</button>' : '')}</div>`;
+}
+
+// ---------- Páginas livres ----------
+export function pagesTree() {
+  const pgs = S.data.paginas.filter((p) => p.status !== 'arquivado');
+  const ids = new Set(pgs.map((p) => p.id));
+  const ord = (a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0) || String(a.criada_em).localeCompare(String(b.criada_em));
+  const kids = (id) => pgs.filter((p) => p.pai === id).sort(ord);
+  const roots = pgs.filter((p) => !p.pai || !ids.has(p.pai)).sort(ord);
+  const build = (p, d) => ({ p, d, kids: kids(p.id).map((k) => build(k, d + 1)) });
+  return roots.map((r) => build(r, 0));
+}
+export const flatTree = (t) => t.flatMap((n) => [n, ...flatTree(n.kids)]);
+export const pageName = (p) => `${p.icone ? p.icone + ' ' : ''}${p.titulo || 'Sem título'}`;
+
+export function vPaginas() {
+  const tree = flatTree(pagesTree());
+  return `<div class="page"><div class="page-h"><h1>Páginas</h1><button class="btn pri sm" data-act="new-page">+ Nova página</button></div>
+    ${tree.length ? `<div class="list">${tree.map((n) => `<a class="li pg" href="#p/${esc(n.p.id)}" style="padding-left:${14 + n.d * 22}px"><span class="pg-i">${n.p.icone ? esc(n.p.icone) : '▫'}</span><div class="li-main"><div class="li-t">${esc(n.p.titulo || 'Sem título')}</div></div></a>`).join('')}</div>`
+      : empty('▫', 'Suas páginas ficam aqui', 'Crie páginas livres para anotações, planos, listas, tabelas e o que mais quiser, como no Notion.', '<button class="btn pri" data-act="new-page">Criar a primeira página</button>')}</div>`;
 }
 
 // ---------- Hoje ----------
@@ -54,6 +108,7 @@ export function vHoje() {
   const tot = totalsFor(S.data.fin, S.data.lanc, curMonth());
   const temFin = S.data.fin.some((f) => f.status !== 'arquivado');
   const lendo = S.data.livros.filter((l) => l.status === 'lendo');
+  const metasHoje = ativos('metas').filter((g) => g.status === 'ativa').slice(0, 3);
   return `<div class="hoje">
     <header class="hero"><p class="hello">${greeting()}, Re</p><p class="dt">${esc(new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()))}</p></header>
     <section class="phrase"><span class="ph-k">Para pensar hoje</span><blockquote>${esc(frase)}</blockquote>
@@ -70,6 +125,7 @@ export function vHoje() {
       <section class="card fin-t" data-go="financas"><div class="sect-h"><h2 class="sect">${esc(MESF[+curMonth().slice(5) - 1])}</h2><button class="lnk">finanças</button></div>
         ${temFin ? `<div class="big ${tot.sobra < 0 ? 'neg' : 'pos'}">${esc(money(tot.sobra))}</div><p class="muted">sobra prevista do mês</p>` : '<p class="muted">Cadastre suas entradas e gastos para ver quanto sobra todo mês.</p>'}</section>
     </div>
+    ${metasHoje.length ? `<section class="card"><div class="sect-h"><h2 class="sect">Metas em andamento</h2><button class="lnk" data-go="metas">ver</button></div>${metasHoje.map((g) => { const p = goalProg(g); return `<div class="mini mg" data-act="goal" data-id="${esc(g.id)}"><span class="mini-t">${esc(g.titulo)}</span><span class="mg-p">${bar(p.pct)}<b>${p.pct}%</b></span></div>`; }).join('')}</section>` : ''}
     ${lendo.length ? `<section class="card"><div class="sect-h"><h2 class="sect">Lendo agora</h2><button class="lnk" data-go="livros">livros</button></div>${lendo.map((l) => `<div class="mini" data-act="edit" data-kind="livros" data-id="${esc(l.id)}"><span class="mini-t">${esc(l.titulo)}</span><span class="mini-s">${esc(l.autor)}</span></div>`).join('')}</section>` : ''}
   </div>`;
 }
@@ -147,6 +203,7 @@ export function vLivros() {
 }
 
 // ---------- Finanças ----------
+const CARD = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/></svg>';
 const diffTxt = (g) => {
   if (!g.n || (!g.real && !g.diff)) return '';
   const bad = g.out ? g.diff > 0 : g.diff < 0;
@@ -157,9 +214,9 @@ const diffTxt = (g) => {
 function finRow(f, m, g) {
   const e = eff(f, m, S.data.lanc);
   const frozen = '';
-  return `<div class="frow${e.paid ? ' paid' : ''}" data-f="${esc(f.id)}">
+  return `<div class="frow${e.paid ? ' paid' : ''}${e.obs ? ' show-obs' : ''}" data-f="${esc(f.id)}">
     <button class="check${e.paid ? ' on' : ''}" data-act="fin-paid" data-fin="${esc(f.id)}" aria-label="${esc(g.paid)}"></button>
-    <button class="fname" data-act="edit" data-kind="fin" data-id="${esc(f.id)}">${esc(f.descricao)}</button>
+    <div class="fname-w"><button class="fname" data-act="edit" data-kind="fin" data-id="${esc(f.id)}">${esc(f.descricao)}</button><button class="ob" data-act="obs" aria-label="Observação" title="Observação"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>${g.out ? `<button class="cc${f.pagamento === 'cartao' ? ' on' : ''}" data-act="fin-card" data-fin="${esc(f.id)}" aria-label="Paga no cartão de crédito" title="Paga no cartão de crédito">${CARD}</button>` : ''}</div>
     <input class="num" inputmode="decimal" data-fin="${esc(f.id)}" data-fld="planejado" value="${e.lanc && e.lanc.planejado !== '' ? esc(moneyPlain(e.plan)) : ''}" placeholder="${esc(moneyPlain(e.plan))}" aria-label="Planejado">
     <input class="num real" inputmode="decimal" data-fin="${esc(f.id)}" data-fld="real" value="${e.real != null ? esc(moneyPlain(e.real)) : ''}" placeholder="real" aria-label="Real">
     <input class="obs" data-fin="${esc(f.id)}" data-fld="observacao" value="${esc(e.obs)}" placeholder="${esc(e.obsFixa || 'observação')}" aria-label="Observação">${frozen}
@@ -172,6 +229,17 @@ function finGroup(g, m, tot) {
     <div class="fhead"><span>${esc(g.paid)} · categoria</span><span class="r">Plan.</span><span class="r">Real</span></div>
     ${gs.lines.map(({ f }) => finRow(f, m, g)).join('') || '<p class="muted pad">Nada aqui neste mês.</p>'}
     <button class="addline" data-act="add-fin" data-g="${g.k}">+ ${esc(g.addPh)}</button></section>`;
+}
+
+export function cardBox(tot) {
+  if (!tot.cartaoLines.length) return `<section class="cardbox empty-c"><h3>Cartão de crédito</h3><p class="muted">Toque no ícone do cartão ao lado dos gastos que você paga no cartão. Aqui aparece a fatura do mês e quanto resta.</p></section>`;
+  const line = (l, v, cls = '', strong = false) => `<div class="cb-r${strong ? ' strong' : ''}"><span>${l}</span><b class="${cls}">${esc(money(v))}</b></div>`;
+  return `<section class="cardbox"><h3>Cartão de crédito</h3>
+    ${line('Entradas', tot.ent)}${line('Gastos fora do cartão', -tot.fora)}
+    ${line('Saldo antes de pagar o cartão', tot.antes, tot.antes < 0 ? 'neg' : '', true)}
+    ${line(`Fatura do cartão (${tot.cartaoLines.length} ${tot.cartaoLines.length === 1 ? 'gasto' : 'gastos'})`, -tot.cartao)}
+    ${line('Resta depois da fatura', tot.sobra, tot.sobra < 0 ? 'neg' : 'pos', true)}
+    <details class="cb-d"><summary>O que está na fatura</summary>${tot.cartaoLines.map((l) => `<div class="cb-r sm"><span>${esc(l.f.descricao)}</span><span>${esc(money(l.e.val))}</span></div>`).join('')}</details></section>`;
 }
 
 export function vFinancas() {
@@ -191,6 +259,7 @@ export function vFinancas() {
     <div class="monthnav"><button data-act="month" data-d="-1" aria-label="Mês anterior">‹</button><div><b>${esc(MESF[mo - 1])}</b> <span class="muted">${y}</span></div><button data-act="month" data-d="1" aria-label="Próximo mês">›</button>${m !== curMonth() ? '<button class="lnk" data-act="month" data-d="0">hoje</button>' : ''}</div>
     <div class="summary"><div class="sum-main ${tot.sobra < 0 ? 'neg' : 'pos'}"><span>Sobra do mês${tot.real ? '' : ' (prevista)'}</span><b id="s-sobra">${esc(money(tot.sobra))}</b></div>
       <div class="sum-row"><div><span>Entradas</span><b id="s-ent">${esc(money(tot.ent))}</b></div><div><span>Saídas</span><b id="s-sai">${esc(money(tot.saida))}</b></div><div><span>Acumulado</span><b id="s-acum">${acum == null ? '—' : esc(money(acum))}</b></div></div></div>
+    ${cardBox(tot)}
     ${GROUPS.map((g) => finGroup(g, m, tot)).join('')}
     <section class="saldo"><b>Saldo inicial</b> <span class="muted">(dinheiro que você já tinha ao começar)</span>${S.data.fin.filter((f) => f.tipo === 'saldo_inicial' && f.status !== 'arquivado').map((f) => `<button class="chip" data-act="edit" data-kind="fin" data-id="${esc(f.id)}">${esc(fmtMes(f.mes_inicio))} · ${esc(money(f.valor))}</button>`).join('')}<button class="chip" data-act="add-fin" data-g="saldo">+ Definir</button></section>
     <p class="hint">Preencha <b>Real</b> quando o valor fechar; enquanto isso vale o <b>Plan.</b> Alterar o planejado aqui vale só para este mês; para mudar daqui em diante, toque no nome da categoria.</p></div>`;
@@ -206,10 +275,10 @@ function yearView(y) {
   const last = has[has.length - 1];
   const top = topCats(S.data.fin, S.data.lanc, y);
   const topMax = Math.max(...top.map((t) => t.v), 1);
-  return `<div class="summary"><div class="sum-main ${last.acum < 0 ? 'neg' : 'pos'}"><span>Acumulado até ${esc(fmtMes(last.m))}</span><b>${esc(money(last.acum))}</b></div>
+  return `<div class="summary"><div class="sum-main ${last.acum < 0 ? 'neg' : 'pos'}"><span>Acumulado até ${esc(fmtMes(last.m))}${last.cardAcum ? ' (com a fatura do cartão paga)' : ''}</span><b>${esc(money(last.acum))}</b>${last.cardAcum ? `<small>Sem descontar o cartão: ${esc(money(last.semCartao))} · Cartão no ano: ${esc(money(last.cardAcum))}</small>` : ''}</div>
     <div class="sum-row"><div><span>Entradas no ano</span><b>${esc(money(totEnt))}</b></div><div><span>Saídas no ano</span><b>${esc(money(totSai))}</b></div><div><span>Sobra no ano</span><b>${esc(money(totEnt - totSai))}</b></div></div></div>
     <section class="card"><h2 class="sect">Sobra por mês</h2><div class="bars" role="img" aria-label="Sobra mensal em ${y}">${rows.map((r) => `<button class="bar-c${r.m === cur ? ' cur' : ''}" data-act="goto-month" data-m="${r.m}"><span class="bar-v">${r.has ? esc(compact(r.sobra)) : ''}</span><span class="bar-t"><i class="${r.sobra < 0 ? 'neg' : ''}" style="height:${r.has ? Math.max(3, Math.round(Math.abs(r.sobra) / max * 100)) : 0}%"></i></span><span class="bar-l">${esc(MES[+r.m.slice(5) - 1])}</span></button>`).join('')}</div></section>
-    <section class="card tscroll"><table class="ytab"><thead><tr><th>Mês</th><th>Entra</th><th>Sai</th><th>Sobra</th><th>Acum.</th></tr></thead><tbody>${rows.map((r) => `<tr class="${r.m === cur ? 'cur' : ''}${r.has ? '' : ' off'}" data-act="goto-month" data-m="${r.m}"><td>${esc(MES[+r.m.slice(5) - 1])}${r.real ? '' : ' <i title="previsto">~</i>'}</td><td>${r.has ? esc(money(r.ent)) : '—'}</td><td>${r.has ? esc(money(r.saida)) : '—'}</td><td class="${r.sobra < 0 ? 'neg' : ''}">${r.has ? esc(money(r.sobra)) : '—'}</td><td class="${r.acum != null && r.acum < 0 ? 'neg' : ''}">${r.has ? esc(money(r.acum)) : '—'}</td></tr>`).join('')}</tbody></table><p class="hint">“~” indica mês ainda sem valores reais (só previsão). Toque em um mês para abrir.</p></section>
+    <section class="card tscroll"><table class="ytab"><thead><tr><th>Mês</th><th>Entra</th><th>Sai</th><th>Cartão</th><th>Sobra</th><th>Acum.</th></tr></thead><tbody>${rows.map((r) => `<tr class="${r.m === cur ? 'cur' : ''}${r.has ? '' : ' off'}" data-act="goto-month" data-m="${r.m}"><td>${esc(MES[+r.m.slice(5) - 1])}${r.real ? '' : ' <i title="previsto">~</i>'}</td><td>${r.has ? esc(money(r.ent)) : '—'}</td><td>${r.has ? esc(money(r.saida)) : '—'}</td><td>${r.has && r.cartao ? esc(money(r.cartao)) : '—'}</td><td class="${r.sobra < 0 ? 'neg' : ''}">${r.has ? esc(money(r.sobra)) : '—'}</td><td class="${r.acum != null && r.acum < 0 ? 'neg' : ''}">${r.has ? esc(money(r.acum)) : '—'}</td></tr>`).join('')}</tbody></table><p class="hint">“~” indica mês ainda sem valores reais (só previsão). Toque em um mês para abrir.</p></section>
     ${top.length ? `<section class="card"><h2 class="sect">Onde o dinheiro mais vai</h2>${top.map((t) => `<div class="topc"><span>${esc(t.name)}</span><span class="tb"><i style="width:${Math.round(t.v / topMax * 100)}%"></i></span><b>${esc(money(t.v))}</b></div>`).join('')}</section>` : ''}`;
 }
 

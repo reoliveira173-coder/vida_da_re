@@ -7,8 +7,9 @@ const CACHE = 'vdr_cache_v2';
 const OUTBOX = 'vdr_outbox_v2';
 const SHEETS = [...Object.values(SCHEMA).map((s) => s.sheet), HIST.sheet];
 
+const emptyData = () => ({ tarefas: [], datas: [], auto: [], livros: [], fin: [], lanc: [], paginas: [], metas: [] });
 export const S = {
-  data: { tarefas: [], datas: [], auto: [], livros: [], fin: [], lanc: [] },
+  data: emptyData(),
   hist: [],
   loaded: false,
   syncing: false,
@@ -40,7 +41,7 @@ function parseSheet(kind, rows) {
   if (!rows || rows.length < 1) return [];
   const head = rows[0].map(String);
   const idx = sc.cols.map((c) => head.indexOf(c));
-  const ok = idx.every((i, n) => i === n);
+  const ok = idx.every((i, n) => i === n || (i === -1 && n >= head.length)); // colunas novas no fim podem ainda não ter título
   if (!ok) throw new ApiError('schema', `A aba ${sc.sheet} está com colunas diferentes do esperado. Não mexa na linha 1 das abas.`);
   const out = [];
   for (let r = 1; r < rows.length; r++) {
@@ -64,7 +65,7 @@ function ingest(data) {
 export function loadCache() {
   try {
     const c = JSON.parse(lsGet(CACHE));
-    if (c && c.data) { S.data = c.data; S.hist = c.hist || []; S.lastSync = c.lastSync || ''; S.sheetUrl = c.sheetUrl || ''; S.loaded = true; }
+    if (c && c.data) { S.data = { ...emptyData(), ...c.data }; S.hist = c.hist || []; S.lastSync = c.lastSync || ''; S.sheetUrl = c.sheetUrl || ''; S.loaded = true; }
   } catch { /* cache inválido: ignora */ }
   reapplyOutbox();
 }
@@ -89,6 +90,7 @@ export async function sync({ quiet = false } = {}) {
   if (S.syncing) return;
   S.syncing = true; if (!quiet) emit();
   try {
+    await ensureTabs();
     await flush();
     if (outbox.length) { S.error = ''; return; } // ainda há pendências: não sobrescreve com dados antigos
     const r = await request('load', { sheets: SHEETS });
@@ -103,17 +105,28 @@ export async function sync({ quiet = false } = {}) {
   }
 }
 
+const SCHEMA_V = '3';
+async function ensureTabs() {
+  if (lsGet('vdr_schema_v') === SCHEMA_V) return;
+  await request('setup', { sheets: [...Object.values(SCHEMA), HIST].map((x) => ({ name: x.sheet, cols: x.cols })) });
+  lsSet('vdr_schema_v', SCHEMA_V);
+}
+
 let flushing = null;
+let inflight = 0;
 export function flush() {
   if (flushing) return flushing;
   flushing = (async () => {
     while (outbox.length) {
       const chunk = outbox.slice(0, 20);
       let res;
+      inflight = chunk.length;
       try { res = await request('batch', { ops: chunk.map(({ action, sheet, id, values }) => ({ action, sheet, id, values })) }); } catch (e) {
+        inflight = 0;
         if (RETRYABLE.has(e.code)) return;
         S.error = apiMessage(e); emit(); return;
       }
+      inflight = 0;
       const bad = [];
       res.results.forEach((r, i) => { if (r && r.error) bad.push(`${chunk[i].sheet}: ${r.error}`); });
       outbox.splice(0, chunk.length);
@@ -124,7 +137,10 @@ export function flush() {
   return flushing;
 }
 
-function queue(op) { outbox.push(op); saveOutbox(); saveCache(); emit(); flush().then(() => { saveCache(); emit(); }); }
+function queue(op) {
+  // junta gravações repetidas da mesma linha que ainda não saíram (autosave do editor)
+  const i = op.action === 'save' ? outbox.findIndex((o, n) => n >= inflight && o.action === 'save' && o.sheet === op.sheet && o.id === op.id) : -1;
+  if (i >= 0) outbox[i] = op; else outbox.push(op); saveOutbox(); saveCache(); emit(); flush().then(() => { saveCache(); emit(); }); }
 
 function log(sheetName, id, acao, resumo) {
   const quando = nowStamp();
@@ -147,7 +163,7 @@ export function createItem(kind, fields) {
   o.id = uid(sc.prefix);
   if (sc.cols.includes('criada_em')) o.criada_em = now;
   if (sc.cols.includes('atualizada_em')) o.atualizada_em = now;
-  if ('status' in o && !o.status) o.status = { tarefas: 'aberta', datas: 'ativo', auto: 'ativo', livros: 'quero ler', fin: 'ativo' }[kind] || '';
+  if ('status' in o && !o.status) o.status = { tarefas: 'aberta', datas: 'ativo', auto: 'ativo', livros: 'quero ler', fin: 'ativo', paginas: 'ativo', metas: 'ativa' }[kind] || '';
   const row = objToRow(kind, o);
   const item = rowToObj(kind, row);
   S.data[kind].push(item);
@@ -156,7 +172,7 @@ export function createItem(kind, fields) {
   return item;
 }
 
-export function updateItem(kind, id, patch, acao = 'editou') {
+export function updateItem(kind, id, patch, acao = 'editou', { silent = false } = {}) {
   const sc = SCHEMA[kind];
   const cur = S.data[kind].find((x) => x.id === id);
   if (!cur) return null;
@@ -165,8 +181,8 @@ export function updateItem(kind, id, patch, acao = 'editou') {
   const row = objToRow(kind, o);
   const item = rowToObj(kind, row);
   S.data[kind][S.data[kind].indexOf(cur)] = item;
-  const resumo = Object.keys(patch).filter((k) => k !== 'atualizada_em' && String(cur[k]) !== String(item[k])).map((k) => `${k}: ${String(item[k]).slice(0, 40)}`).join('; ');
-  log(sc.sheet, id, acao, `${labelOf(kind, item)}${resumo ? ' · ' + resumo : ''}`);
+  const resumo = Object.keys(patch).filter((k) => k !== 'conteudo').filter((k) => k !== 'atualizada_em' && String(cur[k]) !== String(item[k])).map((k) => `${k}: ${String(item[k]).slice(0, 40)}`).join('; ');
+  if (!silent) log(sc.sheet, id, acao, `${labelOf(kind, item)}${resumo ? ' · ' + resumo : ''}`);
   queue({ action: 'save', kind, sheet: sc.sheet, id, values: row });
   return item;
 }
@@ -182,5 +198,7 @@ export const connected = () => !!cfg.get();
 
 export async function setSheetUrl(url) { S.sheetUrl = url; saveCache(); }
 
+// atualiza sozinho a cada minuto enquanto o app está aberto (pega o que foi feito em outro aparelho)
+setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine !== false) sync({ quiet: true }); }, 60000);
 window.addEventListener('online', () => sync({ quiet: true }));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync({ quiet: true }); });

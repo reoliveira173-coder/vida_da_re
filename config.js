@@ -4,13 +4,15 @@ export const SCHEMA = {
   datas: { sheet: 'Datas', prefix: 'd', cols: ['id', 'data', 'titulo', 'tipo', 'nota', 'status', 'criada_em', 'atualizada_em'], dates: ['data'], label: 'titulo' },
   auto: { sheet: 'Autodesenvolvimento', prefix: 'a', cols: ['id', 'data', 'tipo', 'titulo', 'texto', 'tags', 'status', 'criada_em', 'atualizada_em', 'fixado'], dates: ['data'], label: 'titulo' },
   livros: { sheet: 'Livros', prefix: 'l', cols: ['id', 'titulo', 'autor', 'status', 'nota', 'inicio', 'fim', 'reflexao', 'aprendizados', 'criada_em', 'atualizada_em'], dates: ['inicio', 'fim'], nums: ['nota'], label: 'titulo' },
-  fin: { sheet: 'Financeiro', prefix: 'f', cols: ['id', 'tipo', 'descricao', 'valor', 'mes_inicio', 'mes_fim', 'status', 'criada_em', 'atualizada_em', 'observacao'], months: ['mes_inicio', 'mes_fim'], nums: ['valor'], label: 'descricao' },
+  fin: { sheet: 'Financeiro', prefix: 'f', cols: ['id', 'tipo', 'descricao', 'valor', 'mes_inicio', 'mes_fim', 'status', 'criada_em', 'atualizada_em', 'observacao', 'pagamento'], months: ['mes_inicio', 'mes_fim'], nums: ['valor'], label: 'descricao' },
+  paginas: { sheet: 'Paginas', prefix: 'p', cols: ['id', 'titulo', 'icone', 'pai', 'ordem', 'status', 'criada_em', 'atualizada_em', 'conteudo'], nums: ['ordem'], label: 'titulo' },
+  metas: { sheet: 'Metas', prefix: 'g', cols: ['id', 'titulo', 'tipo', 'periodo', 'area', 'status', 'prazo', 'progresso', 'passos', 'descricao', 'criada_em', 'atualizada_em', 'concluida_em'], dates: ['prazo'], nums: ['progresso'], label: 'titulo' },
   lanc: { sheet: 'Lancamentos', prefix: 'm', cols: ['id', 'fin_id', 'mes', 'planejado', 'real', 'pago', 'observacao', 'atualizada_em'], months: ['mes'], nums: ['planejado', 'real'], label: 'fin_id' },
 };
 export const HIST = { sheet: 'Historico', cols: ['quando', 'aba', 'id', 'acao', 'resumo'] };
 export const GUIA = { sheet: 'Guia', cols: ['GUIA PARA IAs E PESSOAS', ''] };
 
-export const VIEWS = { hoje: 'Hoje', tarefas: 'Tarefas', datas: 'Datas importantes', crescimento: 'Autodesenvolvimento', livros: 'Livros', financas: 'Finanças', historico: 'Histórico', ajustes: 'Ajustes' };
+export const VIEWS = { metas: 'Metas e projetos', paginas: 'Páginas', hoje: 'Hoje', tarefas: 'Tarefas', datas: 'Datas importantes', crescimento: 'Autodesenvolvimento', livros: 'Livros', financas: 'Finanças', historico: 'Histórico', ajustes: 'Ajustes' };
 export const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 export const MESF = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 export const TIPOS_DATA = { importante: 'Importante', momento: 'Momento', aniversario: 'Aniversário', conquista: 'Conquista' };
@@ -33,7 +35,18 @@ export const GROUPS = [
 ];
 export const SEED_FIXOS = [['Água + luz', 200], ['Claro', 60], ['DAS', 0], ['Streams', 100], ['Depilação', 120], ['Inglês', 200], ['Internet', 150], ['IAs', 150], ['Meu cartão', 600], ['Academia', 130], ['Mãe', 700]];
 
+export const TIPOS_META = { meta: 'Meta', projeto: 'Projeto' };
+export const STATUS_META = { ativa: 'Em andamento', pausada: 'Pausada', concluida: 'Concluída' };
 export const FORMS = {
+  metas: { title: 'Editar meta', fields: [
+    { n: 'titulo', l: 'O que você quer alcançar?', t: 'text', req: 1 },
+    { n: 'tipo', l: 'Tipo', t: 'select', o: TIPOS_META, h: 1 },
+    { n: 'periodo', l: 'Período (ex.: 2026, 1º tri)', t: 'text', h: 1 },
+    { n: 'prazo', l: 'Prazo', t: 'date', h: 1 },
+    { n: 'area', l: 'Área da vida', t: 'text', h: 1 },
+    { n: 'progresso', l: 'Progresso manual (0 a 100)', t: 'text', h: 1, hint: 'Só vale se não houver passos' },
+    { n: 'status', l: 'Situação', t: 'select', o: { ...STATUS_META, arquivada: 'Arquivada (some da lista, fica no histórico)' }, h: 1 },
+    { n: 'descricao', l: 'Por que isso importa / como saber que consegui', t: 'textarea', big: 1 }] },
   tarefas: { title: 'Editar tarefa', fields: [
     { n: 'titulo', l: 'Tarefa', t: 'text', req: 1 },
     { n: 'prazo', l: 'Prazo', t: 'date', h: 1 },
@@ -66,6 +79,7 @@ export const FORMS = {
     { n: 'aprendizados', l: 'Aprendizados para aplicar', t: 'textarea', hint: 'Que ideias vou levar para o trabalho e para a vida?' }] },
   fin: { title: 'Editar categoria', fields: [
     { n: 'tipo', l: 'Tipo', t: 'select', o: TIPOS_FIN },
+    { n: 'pagamento', l: 'Como você paga (gastos)', t: 'select', o: { '': 'Dinheiro, débito ou pix', cartao: 'Cartão de crédito' } },
     { n: 'descricao', l: 'Categoria', t: 'text', req: 1 },
     { n: 'valor', l: 'Planejado padrão (R$)', t: 'text', h: 1, req: 1 },
     { n: 'mes_inicio', l: 'A partir de', t: 'month', h: 1, req: 1 },

@@ -15,7 +15,9 @@ export function toast(msg, { action, onAction, ms = 4200 } = {}) {
 let onClose = null;
 export function openSheet(html, { onMount, close } = {}) {
   const sh = $('#sheet');
-  $('#sheet-body').innerHTML = html;
+  // corpo novo a cada abertura: evita acumular ouvintes de eventos de janelas anteriores
+  const old = $('#sheet-body'); const fresh = old.cloneNode(false); old.replaceWith(fresh);
+  fresh.innerHTML = html;
   sh.classList.add('open');
   document.body.classList.add('lock');
   onClose = close || null;
@@ -82,7 +84,7 @@ export function openForm(kind, item, defaults = {}, afterSave) {
         const st = kind === 'tarefas' ? 'arquivada' : 'arquivado';
         updateItem(kind, item.id, { status: st }, 'arquivou');
         closeSheet();
-        toast('Arquivado. Continua no histórico.', { action: 'Desfazer', onAction: () => updateItem(kind, item.id, { status: kind === 'tarefas' ? 'aberta' : kind === 'livros' ? 'quero ler' : 'ativo' }, 'restaurou') });
+        toast('Arquivado. Continua no histórico.', { action: 'Desfazer', onAction: () => updateItem(kind, item.id, { status: { tarefas: 'aberta', livros: 'quero ler', metas: 'ativa' }[kind] || 'ativo' }, 'restaurou') });
         afterSave && afterSave();
       };
     },
@@ -96,4 +98,5 @@ export const defaultsFor = (kind) => ({
   auto: { data: todayStr(), tipo: 'reflexao' },
   livros: { status: 'quero ler' },
   fin: { tipo: 'fixo', mes_inicio: curMonth() },
+  metas: { tipo: 'meta' },
 }[kind] || {});

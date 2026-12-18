@@ -45,6 +45,10 @@ function run_(ss, r) {
       if (!sh.getRange(1, 1).getValue()) {
         sh.getRange(1, 1, 1, s.cols.length).setValues([s.cols]).setFontWeight('bold');
         sh.setFrozenRows(1);
+      } else {
+        // acrescenta títulos de colunas novas no fim, sem mexer nas existentes
+        var have = sh.getLastColumn();
+        if (have < s.cols.length) sh.getRange(1, have + 1, 1, s.cols.length - have).setValues([s.cols.slice(have)]).setFontWeight('bold');
       }
     });
     ensureGuia_(ss);
@@ -111,9 +115,9 @@ function ensureGuia_(ss) {
     ['Datas (aba)', 'id, data, titulo, tipo (importante|momento|aniversario|conquista), nota, status (ativo|arquivado), criada_em, atualizada_em'],
     ['Autodesenvolvimento', 'id, data, tipo (aprendizado|meta|habito|reflexao|conviccao|padrao), titulo, texto, tags, status, criada_em, atualizada_em, fixado (sim = destaque "Não posso esquecer")'],
     ['Livros', 'id, titulo, autor, status (quero ler|lendo|lido|abandonado), nota (1 a 5), inicio, fim, reflexao, aprendizados, criada_em, atualizada_em'],
-    ['Financeiro', 'Categorias: id, tipo (renda|extra|fixo|variavel|pontual|saldo_inicial), descricao, valor (planejado padrão), mes_inicio, mes_fim (vazio = continua), status, criada_em, atualizada_em, observacao'],
+    ['Financeiro', 'Categorias: id, tipo (renda|extra|fixo|variavel|pontual|saldo_inicial), descricao, valor (planejado padrão), mes_inicio, mes_fim (vazio = continua), status, criada_em, atualizada_em, observacao, pagamento (cartao = gasto pago no cartão de crédito; vazio = dinheiro, débito ou pix)'],
     ['Lancamentos', 'Valores por categoria e mês: id, fin_id, mes, planejado (substitui o padrão), real, pago (sim), observacao, atualizada_em'],
-    ['Cálculo financeiro', 'Valor do mês = real; se vazio, planejado do mês; se vazio, valor padrão. Sobra do mês = (renda + extra) - fixo - variavel - pontual. Acumulado = saldo_inicial + soma das sobras desde o primeiro mês.']
+    ['Cálculo financeiro', 'Valor do mês = real; se vazio, planejado do mês; se vazio, valor padrão. Sobra do mês = (renda + extra) - fixo - variavel - pontual. Acumulado = saldo_inicial + soma das sobras desde o primeiro mês. Fatura do cartão do mês = soma dos gastos com pagamento = cartao. Saldo antes do cartão = entradas - gastos fora do cartão.']
   ];
   sh.getRange(1, 1, rows.length, 2).setValues(rows);
   sh.getRange(1, 1, 1, 2).setFontWeight('bold');

@@ -37,7 +37,11 @@ export function totalsFor(fin, lancs, m) {
   for (const g of GROUPS) t[g.k] = groupSum(fin, lancs, m, g);
   const ent = t.ent.val; const saida = t.fixo.val + t.vari.val + t.pont.val;
   const anyReal = GROUPS.some((g) => t[g.k].lines.some((l) => l.e.real != null));
-  return { g: t, ent, fixo: t.fixo.val, vari: t.vari.val, pont: t.pont.val, saida, sobra: ent - saida, real: anyReal };
+  // cartão de crédito: gastos marcados como "cartao" formam a fatura do mês
+  const cartaoLines = [...t.fixo.lines, ...t.vari.lines, ...t.pont.lines].filter((l) => l.f.pagamento === 'cartao').sort((a, b) => b.e.val - a.e.val);
+  const cartao = cartaoLines.reduce((a, l) => a + l.e.val, 0);
+  const fora = saida - cartao;
+  return { g: t, ent, fixo: t.fixo.val, vari: t.vari.val, pont: t.pont.val, saida, sobra: ent - saida, real: anyReal, cartao, cartaoLines, fora, antes: ent - fora };
 }
 
 export function firstMonth(fin) {
@@ -49,7 +53,8 @@ export function finSeries(fin, lancs, year) {
   const start = firstMonth(fin);
   const months = monthsOf(year);
   const rows = [];
-  let acum = 0; // saldos anteriores ao primeiro mês entram em `early`, mais abaixo
+  let acum = 0;
+  let cardAcum = 0; // saldos anteriores ao primeiro mês entram em `early`, mais abaixo
   let m = start;
   const saldos = fin.filter((f) => f.tipo === 'saldo_inicial' && f.status !== 'arquivado' && f.mes_inicio);
   // acumula de `start` até dezembro do ano pedido; antes de `start` não há dados
@@ -60,12 +65,13 @@ export function finSeries(fin, lancs, year) {
     const sal = saldos.filter((s) => s.mes_inicio === m).reduce((a, s) => a + (num(s.valor) || 0), 0);
     // saldo inicial anterior ao primeiro mês de lançamentos também entra
     acum += tot.sobra + sal;
-    byMonth[m] = { ...tot, acum, saldoMes: sal };
+    cardAcum += tot.cartao;
+    byMonth[m] = { ...tot, acum, cardAcum, saldoMes: sal };
     m = addMonth(m, 1);
   }
   const early = saldos.filter((s) => start && s.mes_inicio < start).reduce((a, s) => a + (num(s.valor) || 0), 0);
-  for (const k of Object.keys(byMonth)) byMonth[k].acum += early;
-  for (const mm of months) rows.push(byMonth[mm] ? { m: mm, has: true, ...byMonth[mm] } : { m: mm, has: false, ent: 0, saida: 0, fixo: 0, vari: 0, pont: 0, sobra: 0, acum: null, real: false });
+  for (const k of Object.keys(byMonth)) { byMonth[k].acum += early; byMonth[k].semCartao = byMonth[k].acum + byMonth[k].cardAcum; }
+  for (const mm of months) rows.push(byMonth[mm] ? { m: mm, has: true, ...byMonth[mm] } : { m: mm, has: false, ent: 0, saida: 0, fixo: 0, vari: 0, pont: 0, sobra: 0, acum: null, real: false, cartao: 0, semCartao: null });
   return rows;
 }
 

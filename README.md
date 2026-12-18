@@ -1,4 +1,3 @@
-# Vida da Re
-
-PWA pessoal (tarefas, datas, autodesenvolvimento, livros, finanças) que lê e grava numa planilha do Google via Apps Script (`backend/Code.gs`).
-Sem build: arquivos estáticos para GitHub Pages. Teste: `python3 tests/e2e.py`.
+# Vida da Re 2.0
+App pessoal (PWA) com tarefas, datas, metas e projetos, autodesenvolvimento, livros, finanças com cartão de crédito e páginas livres tipo Notion.
+Dados numa planilha do Google via Apps Script (Code.gs). Arquivos soltos na raiz, prontos para o GitHub Pages.

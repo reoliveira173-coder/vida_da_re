@@ -7,14 +7,15 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#fff7ed",
-  "theme_color": "#c2410c",
+  "background_color": "#fbfaf7",
+  "theme_color": "#fbfaf7",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
+    { "name": "Metas", "url": "./#metas", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
     { "name": "Finanças", "url": "./#financas", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
     { "name": "Tarefas", "url": "./#tarefas", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
   ]
